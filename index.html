@@ -9,14 +9,37 @@
     <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="./assets/icon.svg">
     <link rel="stylesheet" href="CSS/style.css">
+    <script src="supabase-config.js"></script>
+    <script src="Script/cloud-sync.js" defer></script>
     <script src="Script/script.js" defer></script>
 </head>
 <body>
     <div class="seasonal-effects" aria-hidden="true"></div>
-    <div class="app">
+    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+        <div class="auth-card">
+            <h1 id="auth-title">Finance 2027</h1>
+            <p>Connecte-toi pour accéder aux données financières partagées.</p>
+            <p class="auth-setup-message" id="auth-setup-message" role="status" hidden></p>
+            <form id="login-form">
+                <label>
+                    Adresse e-mail
+                    <input name="email" type="email" autocomplete="username" required>
+                </label>
+                <label>
+                    Mot de passe
+                    <input name="password" type="password" autocomplete="current-password" required>
+                </label>
+                <button class="auth-submit" id="login-button" type="submit">Se connecter</button>
+            </form>
+            <p class="auth-message" id="auth-message" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+    <div class="app" id="app" hidden>
         <aside class="sidebar">
             <p class="brand">Finance 2027</p>
             <p class="season-indicator" id="season-indicator"></p>
+            <p class="sync-status" id="sync-status" aria-live="polite"></p>
+            <button class="logout-button" id="logout-button" type="button">Se déconnecter</button>
             <nav class="navigation" role="tablist" aria-label="Menu principal">
                 <button class="tab" id="tab-dashboard" type="button" role="tab" aria-selected="true" aria-controls="panel-dashboard" tabindex="0">Tableau de bord</button>
                 <button class="tab" id="tab-transactions" type="button" role="tab" aria-selected="false" aria-controls="panel-transactions" tabindex="-1">Transactions</button>

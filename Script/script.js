@@ -15,9 +15,6 @@ const categories = [
     { id: "autres", name: "Autres" }
 ];
 const defaultBudget = { id: "taxe-fonciere", name: "Taxe Foncière", targetAmount: null };
-const transactionsStorageKey = "finance-2027-transactions";
-const budgetsStorageKey = "finance-2027-budgets";
-const remindersStorageKey = "finance-2027-reminders";
 const currency = new Intl.NumberFormat("fr-FR", {
     style: "currency",
     currency: "EUR"
@@ -37,8 +34,21 @@ const agendaList = document.getElementById("agenda-list");
 const reminderDateInput = document.getElementById("reminder-date");
 const appMessage = document.getElementById("app-message");
 const seasonIndicator = document.getElementById("season-indicator");
-let storageAvailable = true;
 let editingTransactionId = null;
+let budgets = [defaultBudget];
+let transactions = [];
+let reminders = [];
+let cloudUpdatedAt = null;
+let cloudWriteCount = 0;
+let syncTimer = null;
+let appIsConnected = false;
+const authScreen = document.getElementById("auth-screen");
+const loginForm = document.getElementById("login-form");
+const loginButton = document.getElementById("login-button");
+const authMessage = document.getElementById("auth-message");
+const authSetupMessage = document.getElementById("auth-setup-message");
+const app = document.getElementById("app");
+const syncStatus = document.getElementById("sync-status");
 
 function updateSeasonalTheme() {
     const currentDate = new Date();
@@ -111,36 +121,6 @@ function isValidBudget(budget) {
             || (Number.isFinite(getBudgetTargetAmount(budget)) && getBudgetTargetAmount(budget) > 0));
 }
 
-function loadBudgets() {
-    try {
-        const savedBudgets = localStorage.getItem(budgetsStorageKey);
-        if (savedBudgets === null) {
-            return [defaultBudget];
-        }
-
-        const parsedBudgets = JSON.parse(savedBudgets);
-        if (!Array.isArray(parsedBudgets) || !parsedBudgets.every(isValidBudget)) {
-            throw new TypeError("Le format des budgets sauvegardés est invalide.");
-        }
-
-        const normalizedBudgets = parsedBudgets.map((budget) => ({
-            id: budget.id,
-            name: budget.name,
-            targetAmount: getBudgetTargetAmount(budget)
-        }));
-        return normalizedBudgets.some((budget) => budget.id === defaultBudget.id)
-            ? normalizedBudgets
-            : [defaultBudget, ...normalizedBudgets];
-    } catch (error) {
-        storageAvailable = false;
-        console.error("Impossible de charger les budgets sauvegardés.", error);
-        showMessage("Les budgets enregistrés sont indisponibles. Les nouvelles données ne seront pas conservées après fermeture.");
-        return [defaultBudget];
-    }
-}
-
-let budgets = loadBudgets();
-
 function isValidTransaction(transaction) {
     return transaction !== null
         && typeof transaction === "object"
@@ -159,39 +139,6 @@ function isValidTransaction(transaction) {
             || budgets.some((budget) => budget.id === transaction.budgetId));
 }
 
-function loadTransactions() {
-    try {
-        const savedTransactions = localStorage.getItem(transactionsStorageKey);
-        if (savedTransactions === null) {
-            return [];
-        }
-
-        const parsedTransactions = JSON.parse(savedTransactions);
-        if (!Array.isArray(parsedTransactions) || !parsedTransactions.every(isValidTransaction)) {
-            throw new TypeError("Le format des transactions sauvegardées est invalide.");
-        }
-
-        return parsedTransactions.map((transaction) => ({
-            ...transaction,
-            date: transaction.date || todayLocalDate(),
-            categoryId: transaction.type === "expense"
-                ? (transaction.categoryId || getDefaultCategory(transaction.description))
-                : "",
-            budgetId: transaction.budgetId
-                || (transaction.type === "expense" && isPropertyTaxDescription(transaction.description)
-                    ? defaultBudget.id
-                    : "")
-        }));
-    } catch (error) {
-        storageAvailable = false;
-        console.error("Impossible de charger les transactions sauvegardées.", error);
-        showMessage("Les transactions enregistrées sont indisponibles. Les nouvelles données ne seront pas conservées après fermeture.");
-        return [];
-    }
-}
-
-let transactions = loadTransactions();
-
 function isValidReminder(reminder) {
     return reminder !== null
         && typeof reminder === "object"
@@ -207,19 +154,51 @@ function isValidReminder(reminder) {
             || (Number.isFinite(reminder.amount) && reminder.amount > 0));
 }
 
-function loadReminders() {
+function setSyncStatus(message) {
+    syncStatus.textContent = message;
+}
+
+function applyCloudState(row) {
+    const remoteBudgets = row ? row.budgets : [];
+    const remoteTransactions = row ? row.transactions : [];
+    const remoteReminders = row ? row.reminders : [];
+    if (!Array.isArray(remoteBudgets) || !remoteBudgets.every(isValidBudget)) {
+        throw new TypeError("Le format des budgets distants est invalide.");
+    }
+
+    const nextBudgets = remoteBudgets.map((budget) => ({
+        id: budget.id,
+        name: budget.name,
+        targetAmount: getBudgetTargetAmount(budget)
+    }));
+    if (!nextBudgets.some((budget) => budget.id === defaultBudget.id)) {
+        nextBudgets.unshift(defaultBudget);
+    }
+
+    const previousBudgets = budgets;
+    budgets = nextBudgets;
+    let nextTransactions;
+    let nextReminders;
     try {
-        const savedReminders = localStorage.getItem(remindersStorageKey);
-        if (savedReminders === null) {
-            return [];
+        if (!Array.isArray(remoteTransactions) || !remoteTransactions.every(isValidTransaction)) {
+            throw new TypeError("Le format des transactions distantes est invalide.");
         }
+        nextTransactions = remoteTransactions.map((transaction) => ({
+            ...transaction,
+            date: transaction.date || todayLocalDate(),
+            categoryId: transaction.type === "expense"
+                ? (transaction.categoryId || getDefaultCategory(transaction.description))
+                : "",
+            budgetId: transaction.budgetId
+                || (transaction.type === "expense" && isPropertyTaxDescription(transaction.description)
+                    ? defaultBudget.id
+                    : "")
+        }));
 
-        const parsedReminders = JSON.parse(savedReminders);
-        if (!Array.isArray(parsedReminders) || !parsedReminders.every(isValidReminder)) {
-            throw new TypeError("Le format des rappels sauvegardés est invalide.");
+        if (!Array.isArray(remoteReminders) || !remoteReminders.every(isValidReminder)) {
+            throw new TypeError("Le format des rappels distants est invalide.");
         }
-
-        return parsedReminders.map((reminder) => {
+        nextReminders = remoteReminders.map((reminder) => {
             const [year, month, day] = reminder.dueDate.split("-").map(Number);
             return {
                 ...reminder,
@@ -228,58 +207,93 @@ function loadReminders() {
             };
         });
     } catch (error) {
-        storageAvailable = false;
-        console.error("Impossible de charger les rappels sauvegardés.", error);
-        showMessage("Les rappels enregistrés sont indisponibles. Les nouvelles données ne seront pas conservées après fermeture.");
-        return [];
+        budgets = previousBudgets;
+        throw error;
+    }
+
+    transactions = nextTransactions;
+    reminders = nextReminders;
+    cloudUpdatedAt = row ? row.updated_at : null;
+    renderBudgetOptions();
+    renderTransactions();
+    renderAgenda();
+}
+
+async function saveCloudState() {
+    const snapshot = {
+        budgets: budgets.map((budget) => ({ ...budget })),
+        transactions: transactions.map((transaction) => ({ ...transaction })),
+        reminders: reminders.map((reminder) => ({ ...reminder }))
+    };
+    cloudWriteCount += 1;
+    setSyncStatus("Synchronisation…");
+    try {
+        const savedRow = await FinanceCloud.saveState(snapshot, cloudUpdatedAt);
+        cloudUpdatedAt = savedRow.updated_at;
+        setSyncStatus("Synchronisé");
+    } finally {
+        cloudWriteCount -= 1;
     }
 }
 
-let reminders = loadReminders();
-
-function saveBudgets(updatedBudgets) {
-    if (!storageAvailable) {
+function preventConcurrentChange(event) {
+    if (cloudWriteCount === 0) {
         return false;
     }
+    event.preventDefault();
+    showMessage("Une synchronisation est en cours. Attends sa fin avant de modifier les données.");
+    return true;
+}
 
+async function persistChanges(successMessage) {
     try {
-        localStorage.setItem(budgetsStorageKey, JSON.stringify(updatedBudgets));
+        await saveCloudState();
+        showMessage(successMessage);
         return true;
     } catch (error) {
-        storageAvailable = false;
-        console.error("Impossible de sauvegarder les budgets.", error);
+        console.error("Impossible de synchroniser les données financières.", error);
+        setSyncStatus("Non synchronisé");
+        if (error.code === "40001" || error.message.includes("STATE_CONFLICT")) {
+            try {
+                applyCloudState(await FinanceCloud.loadState());
+                setSyncStatus("Synchronisé avec la version partagée");
+                showMessage("L’autre appareil a modifié les données. La version partagée a été rechargée ; recommence l’action si nécessaire.");
+            } catch (reloadError) {
+                console.error("Impossible de recharger les données partagées.", reloadError);
+                showMessage("Conflit de synchronisation : impossible de recharger les données partagées. Actualise la page avant de continuer.");
+            }
+        } else {
+            showMessage("Échec de la synchronisation : cette modification n’a pas été confirmée dans la base partagée. Vérifie la connexion avant de continuer.");
+        }
         return false;
     }
 }
 
-function saveTransactions(updatedTransactions) {
-    if (!storageAvailable) {
-        return false;
+async function syncFromCloud() {
+    if (!appIsConnected || cloudWriteCount > 0 || document.hidden) {
+        return;
     }
 
     try {
-        localStorage.setItem(transactionsStorageKey, JSON.stringify(updatedTransactions));
-        return true;
+        const row = await FinanceCloud.loadState();
+        const remoteUpdatedAt = row ? row.updated_at : null;
+        if (remoteUpdatedAt !== cloudUpdatedAt) {
+            applyCloudState(row);
+            setSyncStatus("Données partagées actualisées");
+        } else {
+            setSyncStatus("Synchronisé");
+        }
     } catch (error) {
-        storageAvailable = false;
-        console.error("Impossible de sauvegarder les transactions.", error);
-        return false;
+        console.error("Impossible d’actualiser les données partagées.", error);
+        setSyncStatus("Connexion cloud indisponible");
     }
 }
 
-function saveReminders(updatedReminders) {
-    if (!storageAvailable) {
-        return false;
+function startCloudSync() {
+    if (syncTimer !== null) {
+        window.clearInterval(syncTimer);
     }
-
-    try {
-        localStorage.setItem(remindersStorageKey, JSON.stringify(updatedReminders));
-        return true;
-    } catch (error) {
-        storageAvailable = false;
-        console.error("Impossible de sauvegarder les rappels.", error);
-        return false;
-    }
+    syncTimer = window.setInterval(syncFromCloud, 5000);
 }
 
 function renderBudgetOptions() {
@@ -778,8 +792,11 @@ document.getElementById("transaction-date").value = todayLocalDate();
 renderBudgetOptions();
 updateTransactionFields();
 
-budgetForm.addEventListener("submit", (event) => {
+budgetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (preventConcurrentChange(event)) {
+        return;
+    }
     if (!budgetForm.reportValidity()) {
         return;
     }
@@ -803,18 +820,18 @@ budgetForm.addEventListener("submit", (event) => {
         targetAmount
     };
     budgets = [...budgets, budget];
-    const saved = saveBudgets(budgets);
     renderBudgetOptions();
     budgetSelector.value = budget.id;
     renderBudgetView();
     budgetForm.reset();
-    showMessage(saved
-        ? "Budget ajouté et enregistré."
-        : "Budget ajouté, mais le navigateur ne peut pas le conserver après fermeture.");
+    await persistChanges("Budget ajouté et synchronisé.");
 });
 
-budgetTargetForm.addEventListener("submit", (event) => {
+budgetTargetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (preventConcurrentChange(event)) {
+        return;
+    }
     if (!budgetTargetForm.reportValidity()) {
         return;
     }
@@ -828,16 +845,16 @@ budgetTargetForm.addEventListener("submit", (event) => {
     budgets = budgets.map((budget) => budget.id === budgetSelector.value
         ? { ...budget, targetAmount }
         : budget);
-    const saved = saveBudgets(budgets);
     budgetTargetForm.reset();
     renderBudgetView();
-    showMessage(saved
-        ? "Objectif enregistré."
-        : "Objectif mis à jour, mais le navigateur ne peut pas le conserver après fermeture.");
+    await persistChanges("Objectif synchronisé.");
 });
 
-transactionForm.addEventListener("submit", (event) => {
+transactionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (preventConcurrentChange(event)) {
+        return;
+    }
     if (!transactionForm.reportValidity()) {
         return;
     }
@@ -870,14 +887,11 @@ transactionForm.addEventListener("submit", (event) => {
     transactions = wasEditing
         ? transactions.map((item) => item.id === editingTransactionId ? transaction : item)
         : [...transactions, transaction];
-    const saved = saveTransactions(transactions);
     renderTransactions();
     resetTransactionForm();
-    showMessage(saved
-        ? (wasEditing ? "Transaction modifiée et enregistrée." : "Transaction ajoutée et enregistrée.")
-        : (wasEditing
-            ? "Transaction modifiée, mais le navigateur ne peut pas conserver la modification après fermeture."
-            : "Transaction ajoutée, mais le navigateur ne peut pas la conserver après fermeture."));
+    await persistChanges(wasEditing
+        ? "Transaction modifiée et synchronisée."
+        : "Transaction ajoutée et synchronisée.");
 });
 
 cancelEditButton.addEventListener("click", () => {
@@ -885,13 +899,16 @@ cancelEditButton.addEventListener("click", () => {
     showMessage("");
 });
 
-document.querySelector(".transaction-grid").addEventListener("click", (event) => {
+document.querySelector(".transaction-grid").addEventListener("click", async (event) => {
     if (!(event.target instanceof Element)) {
         return;
     }
 
     const editButton = event.target.closest("button[data-edit-id]");
     if (editButton) {
+        if (preventConcurrentChange(event)) {
+            return;
+        }
         const transaction = transactions.find((item) => item.id === editButton.dataset.editId);
         if (transaction) {
             editTransaction(transaction);
@@ -901,16 +918,16 @@ document.querySelector(".transaction-grid").addEventListener("click", (event) =>
 
     const deleteButton = event.target.closest("button[data-delete-id]");
     if (deleteButton) {
+        if (preventConcurrentChange(event)) {
+            return;
+        }
         if (editingTransactionId === deleteButton.dataset.deleteId) {
             resetTransactionForm();
         }
 
         transactions = transactions.filter((transaction) => transaction.id !== deleteButton.dataset.deleteId);
-        const saved = saveTransactions(transactions);
         renderTransactions();
-        showMessage(saved
-            ? "Transaction supprimée."
-            : "Transaction supprimée, mais la modification ne sera pas conservée après fermeture.");
+        await persistChanges("Transaction supprimée et synchronisée.");
     }
 });
 
@@ -918,8 +935,11 @@ document.getElementById("transaction-category").addEventListener("change", rende
 
 document.getElementById("transaction-date").addEventListener("change", renderCategoryReport);
 
-agendaForm.addEventListener("submit", (event) => {
+agendaForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (preventConcurrentChange(event)) {
+        return;
+    }
     if (!agendaForm.reportValidity()) {
         return;
     }
@@ -947,22 +967,22 @@ agendaForm.addEventListener("submit", (event) => {
     }
 
     reminders = [...reminders, reminder];
-    const saved = saveReminders(reminders);
     agendaForm.reset();
     reminderDateInput.value = todayLocalDate();
     renderAgenda();
-    showMessage(saved
-        ? "Rappel ajouté à l’agenda."
-        : "Rappel ajouté, mais le navigateur ne peut pas le conserver après fermeture.");
+    await persistChanges("Rappel ajouté et synchronisé.");
 });
 
-agendaList.addEventListener("click", (event) => {
+agendaList.addEventListener("click", async (event) => {
     if (!(event.target instanceof Element)) {
         return;
     }
 
     const completeButton = event.target.closest("button[data-complete-reminder-id]");
     if (completeButton) {
+        if (preventConcurrentChange(event)) {
+            return;
+        }
         const reminder = reminders.find((item) => item.id === completeButton.dataset.completeReminderId);
         if (!reminder) {
             return;
@@ -981,22 +1001,19 @@ agendaList.addEventListener("click", (event) => {
             reminders = reminders.map((item) => item.id === reminder.id ? { ...item, dueDate } : item);
         }
 
-        const saved = saveReminders(reminders);
         renderAgenda();
-        showMessage(saved
-            ? "Rappel marqué comme effectué."
-            : "Rappel mis à jour, mais le navigateur ne peut pas le conserver après fermeture.");
+        await persistChanges("Rappel marqué comme effectué et synchronisé.");
         return;
     }
 
     const deleteButton = event.target.closest("button[data-delete-reminder-id]");
     if (deleteButton) {
+        if (preventConcurrentChange(event)) {
+            return;
+        }
         reminders = reminders.filter((item) => item.id !== deleteButton.dataset.deleteReminderId);
-        const saved = saveReminders(reminders);
         renderAgenda();
-        showMessage(saved
-            ? "Rappel supprimé."
-            : "Rappel supprimé, mais la modification ne sera pas conservée après fermeture.");
+        await persistChanges("Rappel supprimé et synchronisé.");
     }
 });
 
@@ -1005,6 +1022,91 @@ updateSeasonalTheme();
 scheduleSeasonUpdate();
 renderTransactions();
 renderAgenda();
+
+loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!FinanceCloud.isConfigured()) {
+        authMessage.textContent = "La connexion cloud n’est pas configurée.";
+        return;
+    }
+
+    loginButton.disabled = true;
+    authMessage.textContent = "Connexion…";
+    const formData = new FormData(loginForm);
+    try {
+        await FinanceCloud.signIn(formData.get("email"), formData.get("password"));
+    } catch (error) {
+        console.error("Échec de l’authentification à Finance.", error);
+        authMessage.textContent = "Connexion impossible. Vérifie l’adresse e-mail, le mot de passe et la configuration Supabase.";
+        loginButton.disabled = false;
+        return;
+    }
+    await startCloudSession();
+    loginButton.disabled = false;
+});
+
+document.getElementById("logout-button").addEventListener("click", async () => {
+    if (cloudWriteCount > 0) {
+        showMessage("Attends la fin de la synchronisation avant de te déconnecter.");
+        return;
+    }
+
+    appIsConnected = false;
+    if (syncTimer !== null) {
+        window.clearInterval(syncTimer);
+        syncTimer = null;
+    }
+    app.hidden = true;
+    authScreen.hidden = false;
+    try {
+        await FinanceCloud.signOut();
+        authMessage.textContent = "Déconnecté.";
+    } catch (error) {
+        console.error("La session n’a pas pu être invalidée sur le serveur.", error);
+        authMessage.textContent = "Déconnecté sur cet appareil, mais la session n’a pas pu être invalidée sur le serveur.";
+    }
+});
+
+async function startCloudSession() {
+    try {
+        const row = await FinanceCloud.loadState();
+        applyCloudState(row);
+        appIsConnected = true;
+        app.hidden = false;
+        authScreen.hidden = true;
+        authMessage.textContent = "";
+        setSyncStatus("Synchronisé");
+        startCloudSync();
+    } catch (error) {
+        appIsConnected = false;
+        app.hidden = true;
+        authScreen.hidden = false;
+        console.error("Impossible de charger les données partagées.", error);
+        authMessage.textContent = "Connexion réussie, mais les données partagées n’ont pas pu être chargées. Vérifie le schéma et les autorisations Supabase.";
+    }
+}
+
+if (!FinanceCloud.isConfigured()) {
+    authSetupMessage.hidden = false;
+    authSetupMessage.textContent = "Configure d’abord l’URL du projet et sa clé publique dans supabase-config.js. N’utilise jamais la clé service_role.";
+    loginButton.disabled = true;
+} else {
+    try {
+        if (FinanceCloud.hasSession()) {
+            loginButton.disabled = true;
+            startCloudSession().then(() => loginButton.disabled = false);
+        }
+    } catch (error) {
+        console.error("Impossible de lire la session locale.", error);
+        authMessage.textContent = "La session locale est invalide. Connecte-toi à nouveau.";
+    }
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        syncFromCloud();
+    }
+});
 
 if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {

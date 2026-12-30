@@ -1,13 +1,26 @@
 # Finance 2027
 
-Application web installable sur smartphone (PWA), publiee avec GitHub Pages.
+Application web installable sur smartphone (PWA), publiee avec GitHub Pages. Les transactions, budgets et rappels sont partages entre les appareils via Supabase.
 
-## Publication
+## Configuration initiale
 
-1. Ajouter ces fichiers a un depot GitHub et pousser la branche `main` ou `master`.
-2. Dans **Settings > Pages**, choisir **GitHub Actions** comme source si GitHub le demande.
-3. Attendre la fin du workflow **Deploy to GitHub Pages** dans l'onglet **Actions**. L'adresse du site sera affichee dans le deploiement.
-4. Ouvrir cette adresse sur le smartphone, puis utiliser le menu du navigateur pour installer/ajouter l'application a l'ecran d'accueil.
+1. Cree un projet Supabase, de preference dans une region europeenne.
+2. Dans **SQL Editor**, execute le contenu de `supabase/schema.sql`. La table est protegee par Row Level Security : un compte ne peut lire et modifier que ses propres donnees.
+3. Dans **Authentication > Users**, cree un utilisateur avec l'adresse e-mail et le mot de passe que vous utiliserez tous les deux. Confirme son adresse si Supabase le demande.
+4. Dans les reglages API du projet, copie le **Project URL** et la cle publique **publishable** (ou l'ancienne cle `anon`) dans `supabase-config.js`.
+   ```js
+   window.FINANCE_SUPABASE_CONFIG = {
+       url: "https://<project-ref>.supabase.co",
+       anonKey: "<cle-publique>"
+   };
+   ```
+   - N'utilise jamais la cle `service_role` dans l'application ou dans GitHub.
+   - La cle publique est visible dans le site ; les politiques RLS et l'authentification protegent les donnees.
+5. Committe et pousse les changements sur la branche `main`. Dans **Settings > Pages**, selectionne **GitHub Actions**. Verifie ensuite que **Deploy to GitHub Pages** reussit dans l'onglet **Actions**.
+6. Ouvre le lien GitHub Pages sur chaque appareil et connecte-vous avec le meme identifiant partage.
 
-La premiere ouverture doit etre faite avec une connexion Internet. Ensuite, l'interface peut s'ouvrir hors ligne. Les transactions, budgets et rappels sont conserves dans le navigateur de chaque appareil : ils ne sont ni transmis a GitHub ni synchronises avec un autre appareil. Effacer les donnees du site dans le navigateur peut les supprimer.
-https://jeremy59-dev.github.io/Finance/
+Adresse du site : https://jeremy59-dev.github.io/Finance/
+
+La base demarre vide. Les anciennes donnees enregistrees localement dans un navigateur ne sont pas importees. Les changements sont envoyes a Supabase et les autres appareils connectes sont actualises toutes les quelques secondes. Une connexion Internet est necessaire pour charger et synchroniser les donnees.
+
+Avec un compte partage, chaque personne a les memes droits et les modifications ne sont pas attribuees a une personne en particulier. Choisissez un mot de passe unique et partagez-le uniquement avec la personne concernee.

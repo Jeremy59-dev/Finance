@@ -1,10 +1,12 @@
-const cacheName = "finance-2027-v1";
+const cacheName = "finance-2027-v2";
 const appShell = [
     "./",
     "./index.html",
     "./CSS/style.css",
     "./Script/script.js",
+    "./Script/cloud-sync.js",
     "./manifest.webmanifest",
+    "./supabase-config.js",
     "./assets/icon.svg"
 ];
 
