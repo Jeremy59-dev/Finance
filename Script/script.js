@@ -26,8 +26,11 @@ const budgetTargetForm = document.getElementById("budget-target-form");
 const transactionSubmitButton = transactionForm.querySelector('[type="submit"]');
 const cancelEditButton = document.getElementById("cancel-transaction-edit");
 const transactionTypeSelect = transactionForm.elements.type;
+const transactionAccountSelect = transactionForm.elements.account;
 const transactionBudgetSelect = document.getElementById("transaction-budget");
 const transactionCategorySelect = document.getElementById("transaction-category");
+const transferOption = document.getElementById("transfer-option");
+const transferCheckbox = document.getElementById("transfer-to-common");
 const budgetSelector = document.getElementById("budget-selector");
 const agendaForm = document.getElementById("agenda-form");
 const agendaList = document.getElementById("agenda-list");
@@ -136,7 +139,15 @@ function isValidTransaction(transaction) {
             || categories.some((category) => category.id === transaction.categoryId))
         && (transaction.budgetId === undefined
             || transaction.budgetId === ""
-            || budgets.some((budget) => budget.id === transaction.budgetId));
+            || budgets.some((budget) => budget.id === transaction.budgetId))
+        && ((transaction.transferId === undefined && transaction.transferRole === undefined)
+            || (typeof transaction.transferId === "string"
+                && ((transaction.transferRole === "outgoing"
+                        && transaction.type === "expense"
+                        && transaction.account !== "commun")
+                    || (transaction.transferRole === "incoming"
+                        && transaction.type === "income"
+                        && transaction.account === "commun"))));
 }
 
 function isValidReminder(reminder) {
@@ -394,6 +405,15 @@ function createTransactionRow(transaction) {
     } else {
         details.append(description, date);
     }
+    if (transaction.transferRole === "incoming") {
+        const transferLabel = document.createElement("span");
+        transferLabel.className = "transaction-category";
+        transferLabel.textContent = "À gérer depuis le compte débité";
+        details.append(transferLabel);
+        item.append(details);
+        return item;
+    }
+
     const amount = document.createElement("span");
     amount.className = transaction.type === "expense"
         ? "transaction-amount expense"
@@ -423,6 +443,64 @@ function createTransactionRow(transaction) {
     return item;
 }
 
+function updateTransactionsWithTransfer(currentTransactions, transaction, existingTransaction, isTransfer) {
+    const existingTransferId = existingTransaction && typeof existingTransaction.transferId === "string"
+        ? existingTransaction.transferId
+        : null;
+    const remainingTransactions = currentTransactions.filter((item) => {
+        if (!existingTransaction) {
+            return true;
+        }
+        return existingTransferId
+            ? item.transferId !== existingTransferId
+            : item.id !== existingTransaction.id;
+    });
+
+    if (!isTransfer) {
+        return [...remainingTransactions, transaction];
+    }
+
+    const sourceAccount = accounts.find((account) => account.id === transaction.account);
+    if (!sourceAccount || sourceAccount.id === "commun" || transaction.type !== "expense") {
+        throw new TypeError("Un transfert vers le compte commun doit partir d’une dépense personnelle.");
+    }
+
+    const previousIncoming = existingTransferId
+        ? currentTransactions.find((item) => item.transferId === existingTransferId
+            && item.transferRole === "incoming")
+        : null;
+    const transferId = existingTransferId
+        || `transfer-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const outgoingTransaction = {
+        ...transaction,
+        transferId,
+        transferRole: "outgoing"
+    };
+    const incomingTransaction = {
+        id: previousIncoming
+            ? previousIncoming.id
+            : `transfer-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        account: "commun",
+        type: "income",
+        description: `Transfert reçu de ${sourceAccount.name}`,
+        amount: transaction.amount,
+        date: transaction.date,
+        categoryId: "",
+        budgetId: "",
+        transferId,
+        transferRole: "incoming"
+    };
+
+    return [...remainingTransactions, outgoingTransaction, incomingTransaction];
+}
+
+function removeTransactionAndTransfer(currentTransactions, transactionId) {
+    const transaction = currentTransactions.find((item) => item.id === transactionId);
+    const transferId = transaction ? transaction.transferId : null;
+    return currentTransactions.filter((item) => item.id !== transactionId
+        && (!transferId || item.transferId !== transferId));
+}
+
 function resetTransactionForm() {
     editingTransactionId = null;
     transactionForm.reset();
@@ -434,6 +512,11 @@ function resetTransactionForm() {
 
 function updateTransactionFields() {
     const isExpense = transactionTypeSelect.value === "expense";
+    const canTransferToCommon = isExpense && transactionAccountSelect.value !== "commun";
+    transferOption.hidden = !canTransferToCommon;
+    if (!canTransferToCommon) {
+        transferCheckbox.checked = false;
+    }
     transactionBudgetSelect.disabled = !isExpense;
     transactionCategorySelect.disabled = !isExpense;
     transactionCategorySelect.required = isExpense;
@@ -458,6 +541,7 @@ function editTransaction(transaction) {
     transactionForm.elements.description.value = transaction.description;
     transactionForm.elements.date.value = transaction.date;
     transactionForm.elements.amount.value = transaction.amount;
+    transferCheckbox.checked = transaction.transferRole === "outgoing";
     transactionSubmitButton.textContent = "Enregistrer les modifications";
     cancelEditButton.hidden = false;
     showMessage(`Modification de « ${transaction.description} » en cours.`);
@@ -790,6 +874,7 @@ tabs.forEach((tab, index) => {
 
 budgetSelector.addEventListener("change", renderBudgetView);
 transactionTypeSelect.addEventListener("change", updateTransactionFields);
+transactionAccountSelect.addEventListener("change", updateTransactionFields);
 transactionForm.elements.description.addEventListener("input", () => {
     if (transactionTypeSelect.value === "expense"
         && !transactionCategorySelect.value
@@ -893,14 +978,26 @@ transactionForm.addEventListener("submit", async (event) => {
     }
 
     const wasEditing = editingTransactionId !== null;
-    transactions = wasEditing
-        ? transactions.map((item) => item.id === editingTransactionId ? transaction : item)
-        : [...transactions, transaction];
+    const existingTransaction = wasEditing
+        ? transactions.find((item) => item.id === editingTransactionId)
+        : null;
+    if (wasEditing && !existingTransaction) {
+        resetTransactionForm();
+        showMessage("Cette transaction n’existe plus dans les données partagées. Actualise la page avant de continuer.");
+        return;
+    }
+    const wasTransfer = Boolean(existingTransaction && typeof existingTransaction.transferId === "string");
+    const isTransfer = transferCheckbox.checked && type === "expense" && transaction.account !== "commun";
+    transactions = updateTransactionsWithTransfer(transactions, transaction, existingTransaction, isTransfer);
     renderTransactions();
     resetTransactionForm();
-    await persistChanges(wasEditing
-        ? "Transaction modifiée et synchronisée."
-        : "Transaction ajoutée et synchronisée.");
+    await persistChanges(isTransfer
+        ? "Dépense enregistrée et revenu correspondant ajouté au compte commun."
+        : (wasTransfer
+            ? "Transaction modifiée et transfert associé supprimé."
+            : (wasEditing
+                ? "Transaction modifiée et synchronisée."
+                : "Transaction ajoutée et synchronisée.")));
 });
 
 cancelEditButton.addEventListener("click", () => {
@@ -934,9 +1031,13 @@ document.querySelector(".transaction-grid").addEventListener("click", async (eve
             resetTransactionForm();
         }
 
-        transactions = transactions.filter((transaction) => transaction.id !== deleteButton.dataset.deleteId);
+        const deletedTransaction = transactions.find((transaction) => transaction.id === deleteButton.dataset.deleteId);
+        const deletedTransferId = deletedTransaction ? deletedTransaction.transferId : null;
+        transactions = removeTransactionAndTransfer(transactions, deleteButton.dataset.deleteId);
         renderTransactions();
-        await persistChanges("Transaction supprimée et synchronisée.");
+        await persistChanges(deletedTransferId
+            ? "Dépense et revenu lié supprimés et synchronisés."
+            : "Transaction supprimée et synchronisée.");
     }
 });
 

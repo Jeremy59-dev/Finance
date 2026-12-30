@@ -523,6 +523,24 @@ h1 {
     cursor: not-allowed;
 }
 
+.transaction-form .transfer-option {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 10px;
+}
+
+.transaction-form .transfer-option[hidden] {
+    display: none;
+}
+
+.transaction-form .transfer-option input {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    accent-color: #2457a7;
+}
+
 .add-transaction {
     min-height: 42px;
     padding: 10px 16px;

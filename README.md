@@ -25,4 +25,6 @@ La base demarre vide. Les anciennes donnees enregistrees localement dans un navi
 
 Une transaction de revenu dont la description commence par « Salaire » ou « Paie » determine le jour du cycle mensuel. Le tableau de bord affiche les revenus et depenses du cycle actif, ajoute le solde reporte des cycles precedents et conserve toutes les transactions dans l'historique.
 
+Pour transferer de l'argent vers le compte commun, choisis une depense sur le compte personnel et coche **Transfert vers le compte commun**. L'application cree le revenu correspondant sur le compte commun ; modifier ou supprimer la depense met aussi a jour le transfert lie.
+
 Avec un compte partage, chaque personne a les memes droits et les modifications ne sont pas attribuees a une personne en particulier. Choisissez un mot de passe unique et partagez-le uniquement avec la personne concernee.
