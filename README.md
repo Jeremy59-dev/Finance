@@ -23,4 +23,6 @@ Adresse du site : https://jeremy59-dev.github.io/Finance/
 
 La base demarre vide. Les anciennes donnees enregistrees localement dans un navigateur ne sont pas importees. Les changements sont envoyes a Supabase et les autres appareils connectes sont actualises toutes les quelques secondes. Une connexion Internet est necessaire pour charger et synchroniser les donnees.
 
+Une transaction de revenu dont la description commence par « Salaire » ou « Paie » determine le jour du cycle mensuel. Le tableau de bord affiche les revenus et depenses du cycle actif, ajoute le solde reporte des cycles precedents et conserve toutes les transactions dans l'historique.
+
 Avec un compte partage, chaque personne a les memes droits et les modifications ne sont pas attribuees a une personne en particulier. Choisissez un mot de passe unique et partagez-le uniquement avec la personne concernee.

@@ -312,16 +312,23 @@ function renderBudgetOptions() {
 }
 
 function getTotals(accountId) {
-    return transactions
-        .filter((transaction) => transaction.account === accountId)
-        .reduce((totals, transaction) => {
-            if (transaction.type === "income") {
-                totals.income += transaction.amount;
-            } else {
-                totals.expenses += transaction.amount;
-            }
-            return totals;
-        }, { income: 0, expenses: 0 });
+    const cycle = getPayCycleBounds();
+    const accountTransactions = transactions.filter((transaction) => transaction.account === accountId);
+    const carryover = accountTransactions
+        .filter((transaction) => transaction.date < cycle.startDate)
+        .reduce((balance, transaction) => balance
+            + (transaction.type === "income" ? transaction.amount : -transaction.amount), 0);
+    const cycleTransactions = accountTransactions.filter((transaction) => transaction.date >= cycle.startDate
+        && transaction.date < cycle.nextStartDate);
+
+    return cycleTransactions.reduce((totals, transaction) => {
+        if (transaction.type === "income") {
+            totals.income += transaction.amount;
+        } else {
+            totals.expenses += transaction.amount;
+        }
+        return totals;
+    }, { carryover, income: 0, expenses: 0 });
 }
 
 function renderBudgetView() {
@@ -467,7 +474,8 @@ function dateForMonth(year, monthIndex, day) {
 function getPaydayDay() {
     const latestPay = transactions
         .filter((transaction) => transaction.type === "income"
-            && normalizeText(transaction.description).startsWith("paie"))
+            && (normalizeText(transaction.description).startsWith("paie")
+                || normalizeText(transaction.description).startsWith("salaire")))
         .sort((first, second) => second.date.localeCompare(first.date))[0];
 
     return latestPay ? Number(latestPay.date.slice(-2)) : 1;
@@ -714,9 +722,10 @@ function renderAgenda() {
 function renderTransactions() {
     accounts.forEach((account) => {
         const totals = getTotals(account.id);
-        const balance = totals.income - totals.expenses;
+        const balance = totals.carryover + totals.income - totals.expenses;
 
         document.querySelectorAll(`[data-account="${account.id}"]`).forEach((card) => {
+            card.querySelector("[data-carryover]").textContent = currency.format(totals.carryover);
             card.querySelector("[data-income]").textContent = currency.format(totals.income);
             card.querySelector("[data-expenses]").textContent = currency.format(totals.expenses);
 
