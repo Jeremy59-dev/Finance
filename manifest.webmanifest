@@ -1,0 +1,19 @@
+{
+    "name": "Finance 2027",
+    "short_name": "Finance",
+    "description": "Suivi local des comptes, transactions, budgets et échéances.",
+    "lang": "fr-FR",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#f5f7fb",
+    "theme_color": "#17243b",
+    "icons": [
+        {
+            "src": "./assets/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}

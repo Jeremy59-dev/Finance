@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#17243b">
+    <title>Finance 2027</title>
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="./assets/icon.svg">
+    <link rel="stylesheet" href="CSS/style.css">
+    <script src="Script/script.js" defer></script>
+</head>
+<body>
+    <div class="seasonal-effects" aria-hidden="true"></div>
+    <div class="app">
+        <aside class="sidebar">
+            <p class="brand">Finance 2027</p>
+            <p class="season-indicator" id="season-indicator"></p>
+            <nav class="navigation" role="tablist" aria-label="Menu principal">
+                <button class="tab" id="tab-dashboard" type="button" role="tab" aria-selected="true" aria-controls="panel-dashboard" tabindex="0">Tableau de bord</button>
+                <button class="tab" id="tab-transactions" type="button" role="tab" aria-selected="false" aria-controls="panel-transactions" tabindex="-1">Transactions</button>
+                <button class="tab" id="tab-budgets" type="button" role="tab" aria-selected="false" aria-controls="panel-budgets" tabindex="-1">Budgets</button>
+                <button class="tab" id="tab-categories" type="button" role="tab" aria-selected="false" aria-controls="panel-categories" tabindex="-1">Catégories</button>
+                <button class="tab" id="tab-agenda" type="button" role="tab" aria-selected="false" aria-controls="panel-agenda" tabindex="-1">Agenda</button>
+            </nav>
+        </aside>
+
+        <main>
+            <section class="content" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
+                <h1>Tableau de bord</h1>
+                <p class="description">Solde calculé pour chaque compte à partir des revenus et des dépenses saisis.</p>
+                <div class="account-grid dashboard-grid">
+                    <article class="account-card" data-account="jeremy">
+                        <h2>Jeremy</h2>
+                        <div class="account-totals">
+                            <p>Revenus <strong data-income>0,00 €</strong></p>
+                            <p>Dépenses <strong data-expenses>0,00 €</strong></p>
+                            <p>Solde <strong class="balance" data-balance>0,00 €</strong></p>
+                        </div>
+                    </article>
+                    <article class="account-card" data-account="lea">
+                        <h2>Léa</h2>
+                        <div class="account-totals">
+                            <p>Revenus <strong data-income>0,00 €</strong></p>
+                            <p>Dépenses <strong data-expenses>0,00 €</strong></p>
+                            <p>Solde <strong class="balance" data-balance>0,00 €</strong></p>
+                        </div>
+                    </article>
+                    <article class="account-card" data-account="commun">
+                        <h2>Compte commun</h2>
+                        <div class="account-totals">
+                            <p>Revenus <strong data-income>0,00 €</strong></p>
+                            <p>Dépenses <strong data-expenses>0,00 €</strong></p>
+                            <p>Solde <strong class="balance" data-balance>0,00 €</strong></p>
+                        </div>
+                    </article>
+                </div>
+                <section class="history-section" aria-labelledby="account-history-title">
+                    <h2 id="account-history-title">Historique des comptes</h2>
+                    <p class="description">Soldes cumulés depuis zéro (aucun solde initial renseigné); le cycle en cours exclut les transactions datées dans le futur.</p>
+                    <div class="history-table-wrap">
+                        <table class="history-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Cycle de paie</th>
+                                    <th scope="col">Compte</th>
+                                    <th scope="col">Revenus</th>
+                                    <th scope="col">Dépenses</th>
+                                    <th scope="col">Solde de clôture / à date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="account-history"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </section>
+            <section class="content" id="panel-transactions" role="tabpanel" aria-labelledby="tab-transactions" tabindex="0" hidden>
+                <h1>Transactions</h1>
+                <form class="transaction-form" id="transaction-form">
+                    <label>
+                        Compte
+                        <select name="account" required>
+                            <option value="jeremy">Jeremy</option>
+                            <option value="lea">Léa</option>
+                            <option value="commun">Compte commun</option>
+                        </select>
+                    </label>
+                    <label>
+                        Type
+                        <select name="type" required>
+                            <option value="income">Revenu</option>
+                            <option value="expense">Dépense</option>
+                        </select>
+                    </label>
+                    <label>
+                        Budget d'épargne (une dépense liée augmente l'épargne)
+                        <select name="budgetId" id="transaction-budget">
+                            <option value="">Sans budget</option>
+                        </select>
+                    </label>
+                    <label>
+                        Catégorie
+                        <select name="categoryId" id="transaction-category" required disabled>
+                            <option value="">Choisir une catégorie</option>
+                            <option value="logement">Logement</option>
+                            <option value="impots">Impôts</option>
+                            <option value="courses">Courses</option>
+                            <option value="transport">Transport</option>
+                            <option value="sante">Santé</option>
+                            <option value="assurances">Assurances</option>
+                            <option value="abonnements">Abonnements</option>
+                            <option value="loisirs">Loisirs</option>
+                            <option value="autres">Autres</option>
+                        </select>
+                    </label>
+                    <label>
+                        Description
+                        <input name="description" type="text" maxlength="80" required>
+                    </label>
+                    <label>
+                        Date
+                        <input name="date" id="transaction-date" type="date" required>
+                    </label>
+                    <label>
+                        Montant (€)
+                        <input name="amount" type="number" min="0.01" step="0.01" required>
+                    </label>
+                    <button class="add-transaction" type="submit">Ajouter la transaction</button>
+                    <button class="cancel-edit" id="cancel-transaction-edit" type="button" hidden>Annuler la modification</button>
+                </form>
+
+                <div class="account-grid transaction-grid">
+                    <article class="account-card transaction-card" data-account="jeremy">
+                        <h2>Jeremy</h2>
+                        <div class="account-totals">
+                            <p>Revenus <strong data-income>0,00 €</strong></p>
+                            <p>Dépenses <strong data-expenses>0,00 €</strong></p>
+                            <p>Solde <strong class="balance" data-balance>0,00 €</strong></p>
+                        </div>
+                        <ul class="transaction-list" aria-label="Transactions de Jeremy"></ul>
+                    </article>
+                    <article class="account-card transaction-card" data-account="lea">
+                        <h2>Léa</h2>
+                        <div class="account-totals">
+                            <p>Revenus <strong data-income>0,00 €</strong></p>
+                            <p>Dépenses <strong data-expenses>0,00 €</strong></p>
+                            <p>Solde <strong class="balance" data-balance>0,00 €</strong></p>
+                        </div>
+                        <ul class="transaction-list" aria-label="Transactions de Léa"></ul>
+                    </article>
+                    <article class="account-card transaction-card" data-account="commun">
+                        <h2>Compte commun</h2>
+                        <div class="account-totals">
+                            <p>Revenus <strong data-income>0,00 €</strong></p>
+                            <p>Dépenses <strong data-expenses>0,00 €</strong></p>
+                            <p>Solde <strong class="balance" data-balance>0,00 €</strong></p>
+                        </div>
+                        <ul class="transaction-list" aria-label="Transactions du compte commun"></ul>
+                    </article>
+                </div>
+            </section>
+            <section class="content" id="panel-budgets" role="tabpanel" aria-labelledby="tab-budgets" tabindex="0" hidden>
+                <h1>Budgets</h1>
+                <p class="description">Créez un objectif de paiement et associez-lui les dépenses correspondant aux sommes mises de côté.</p>
+                <form class="budget-form" id="budget-form">
+                    <label>
+                        Nom du budget
+                        <input name="name" type="text" maxlength="60" required>
+                    </label>
+                    <label>
+                        Montant à payer (€)
+                        <input name="targetAmount" type="number" min="0.01" step="0.01" required>
+                    </label>
+                    <button class="add-transaction" type="submit">Ajouter le budget</button>
+                </form>
+                <label class="budget-selector-label" for="budget-selector">Afficher le budget</label>
+                <select id="budget-selector" class="budget-selector"></select>
+                <article class="account-card budget-card" aria-live="polite">
+                    <h2 id="selected-budget-name">Taxe Foncière</h2>
+                    <div class="budget-totals">
+                        <p>Épargné via les dépenses associées <strong id="budget-saved">0,00 €</strong></p>
+                        <p>Montant à payer <strong id="budget-target">Non défini</strong></p>
+                        <p id="budget-remaining-row" hidden><span id="budget-remaining-label">À épargner</span> <strong id="budget-remaining">0,00 €</strong></p>
+                    </div>
+                    <progress id="budget-progress" class="budget-progress" max="100" value="0" aria-label="Progression de l'épargne" hidden></progress>
+                    <p id="budget-progress-label" class="budget-progress-label" hidden></p>
+                    <p id="budget-no-limit" class="budget-no-limit" hidden>Aucun montant à payer défini. L'épargne associée reste suivie.</p>
+                    <form id="budget-target-form" class="budget-target-form" hidden>
+                        <label for="budget-existing-target">Définir le montant à payer (€)</label>
+                        <input id="budget-existing-target" name="targetAmount" type="number" min="0.01" step="0.01" required>
+                        <button class="add-transaction" type="submit">Définir l'objectif</button>
+                    </form>
+                </article>
+            </section>
+            <section class="content" id="panel-categories" role="tabpanel" aria-labelledby="tab-categories" tabindex="0" hidden>
+                <h1>Catégories</h1>
+                <p class="description">Le cycle suit la date d’une transaction de revenu nommée « Paie »; sans cette transaction, il commence le 1er du mois.</p>
+                <p class="description" id="category-period"></p>
+                <p class="category-total">Total des dépenses <strong id="category-total">0,00 €</strong></p>
+                <ul class="category-report" id="category-report" aria-label="Répartition des dépenses par catégorie"></ul>
+            </section>
+            <section class="content" id="panel-agenda" role="tabpanel" aria-labelledby="tab-agenda" tabindex="0" hidden>
+                <h1>Agenda</h1>
+                <p class="description">Ajoutez des échéances et des rappels de paiements ponctuels ou récurrents.</p>
+                <form class="agenda-form" id="agenda-form">
+                    <label>
+                        Échéance ou rappel
+                        <input name="title" type="text" maxlength="80" required>
+                    </label>
+                    <label>
+                        Date
+                        <input name="dueDate" id="reminder-date" type="date" required>
+                    </label>
+                    <label>
+                        Montant (€), facultatif
+                        <input name="amount" type="number" min="0.01" step="0.01">
+                    </label>
+                    <label>
+                        Répétition
+                        <select name="recurrence">
+                            <option value="none">Aucune</option>
+                            <option value="monthly">Chaque mois</option>
+                            <option value="yearly">Chaque année</option>
+                        </select>
+                    </label>
+                    <button class="add-transaction" type="submit">Ajouter au calendrier</button>
+                </form>
+                <ul class="agenda-list" id="agenda-list" aria-label="Échéances et rappels"></ul>
+            </section>
+            <p class="app-message" id="app-message" role="status" aria-live="polite" hidden></p>
+        </main>
+    </div>
+
+</body>
+</html>
