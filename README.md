@@ -28,3 +28,10 @@ Une transaction de revenu dont la description commence par « Salaire » ou « P
 Pour transferer de l'argent vers le compte commun, choisis une depense sur le compte personnel et coche **Transfert vers le compte commun**. L'application cree le revenu correspondant sur le compte commun ; modifier ou supprimer la depense met aussi a jour le transfert lie.
 
 Avec un compte partage, chaque personne a les memes droits et les modifications ne sont pas attribuees a une personne en particulier. Choisissez un mot de passe unique et partagez-le uniquement avec la personne concernee.
+
+A ajouter : 
+   - Transfert d'un compte perso au commun
+   - imite d'affichage du nombre de dépense a 5
+   - Ajout d'une Epargne différencié par personne + un retour commun
+   - Affichage de tous les budgets
+   - Ajout d'un agenda interactif avec notification sur téléphone
