@@ -10,3 +10,4 @@ Application web installable sur smartphone (PWA), publiee avec GitHub Pages.
 4. Ouvrir cette adresse sur le smartphone, puis utiliser le menu du navigateur pour installer/ajouter l'application a l'ecran d'accueil.
 
 La premiere ouverture doit etre faite avec une connexion Internet. Ensuite, l'interface peut s'ouvrir hors ligne. Les transactions, budgets et rappels sont conserves dans le navigateur de chaque appareil : ils ne sont ni transmis a GitHub ni synchronises avec un autre appareil. Effacer les donnees du site dans le navigateur peut les supprimer.
+https://jeremy59-dev.github.io/Finance/
